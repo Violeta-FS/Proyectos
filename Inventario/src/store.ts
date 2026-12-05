@@ -19,6 +19,13 @@ export function useDatos() {
   useEffect(() => {
     localStorage.setItem(KEY, JSON.stringify(datos))
   }, [datos])
+  useEffect(() => {
+    const sincronizar = (e: StorageEvent) => {
+      if (e.key === KEY) setDatos(cargar())
+    }
+    window.addEventListener('storage', sincronizar)
+    return () => window.removeEventListener('storage', sincronizar)
+  }, [])
   return [datos, setDatos] as const
 }
 
