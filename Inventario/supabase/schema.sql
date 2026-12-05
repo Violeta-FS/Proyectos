@@ -102,6 +102,7 @@ declare
   v_subtotal numeric := 0;
   v_descuento numeric := 0;
   v_costo_total numeric := 0;
+  v_faltan text[] := '{}';
   v_id uuid;
 begin
   for v_item in select * from jsonb_array_elements(p_items) loop
@@ -110,7 +111,8 @@ begin
     returning costo into v_costo;
     if not found then
       if exists (select 1 from productos where id = (v_item->>'productoId')::uuid) then
-        raise exception 'STOCK_INSUFICIENTE: %', v_item->>'nombre';
+        v_faltan := v_faltan || (v_item->>'nombre');
+        continue;
       end if;
       raise exception 'Producto % no encontrado', v_item->>'nombre';
     end if;
@@ -120,6 +122,9 @@ begin
     v_descuento := v_descuento + (v_item->>'descuento')::numeric;
     v_costo_total := v_costo_total + v_costo * (v_item->>'cantidad')::integer;
   end loop;
+  if cardinality(v_faltan) > 0 then
+    raise exception 'STOCK_INSUFICIENTE: %', array_to_string(v_faltan, ', ');
+  end if;
   insert into ventas (items, subtotal, descuento, total, costo_total, ganancia, metodo_pago)
   values (v_items, v_subtotal, v_descuento, v_subtotal - v_descuento, v_costo_total,
           v_subtotal - v_descuento - v_costo_total, p_metodo)
