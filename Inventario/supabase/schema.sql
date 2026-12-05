@@ -207,3 +207,8 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Permisos: solo usuarios con sesión (los proyectos nuevos de Supabase no los otorgan solos).
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on productos, entradas, promociones, ventas to authenticated;
+grant execute on all functions in schema public to authenticated;
