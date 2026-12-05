@@ -9,6 +9,7 @@ const nuevo = { codigo: '', nombre: '', categoria: '', costo: '', precio: '', st
 export default function Productos({ datos, recargar }: PropsDatos) {
   const [form, setForm] = useState(nuevo)
   const [editId, setEditId] = useState<string | null>(null)
+  const [costoAlEditar, setCostoAlEditar] = useState('')
   const [buscar, setBuscar] = useState('')
   const [error, setError] = useState('')
 
@@ -26,7 +27,10 @@ export default function Productos({ datos, recargar }: PropsDatos) {
     const base = { codigo, nombre: form.nombre.trim(), categoria: form.categoria.trim(), costo: Number(form.costo) || 0, precio: Number(form.precio) || 0, stockMin: Number(form.stockMin) || 0 }
     setGuardando(true)
     try {
-      if (editId) await db.actualizarProducto(editId, base)
+      if (editId) {
+        const { costo, ...resto } = base
+        await db.actualizarProducto(editId, form.costo === costoAlEditar ? resto : base)
+      }
       else await db.crearProducto({ ...base, stock: Math.max(Math.floor(Number(form.stock)) || 0, 0) })
       await recargar()
       setForm(nuevo)
@@ -41,6 +45,7 @@ export default function Productos({ datos, recargar }: PropsDatos) {
 
   const editar = (p: Producto) => {
     setEditId(p.id)
+    setCostoAlEditar(String(p.costo))
     setForm({ codigo: p.codigo, nombre: p.nombre, categoria: p.categoria, costo: String(p.costo), precio: String(p.precio), stock: String(p.stock), stockMin: String(p.stockMin) })
     setError('')
   }

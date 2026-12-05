@@ -25,9 +25,11 @@ export async function crearProducto(p: DatosProducto) {
   }))
 }
 
-export async function actualizarProducto(id: string, p: Omit<DatosProducto, 'stock'>) {
+// Sin `costo`, se conserva el costo actual (puede haber cambiado por entradas de otro usuario).
+export async function actualizarProducto(id: string, p: Omit<DatosProducto, 'stock' | 'costo'> & { costo?: number }) {
   check(await supabase.from('productos').update({
-    codigo: p.codigo, nombre: p.nombre, categoria: p.categoria, costo: p.costo, precio: p.precio, stock_min: p.stockMin,
+    codigo: p.codigo, nombre: p.nombre, categoria: p.categoria, precio: p.precio, stock_min: p.stockMin,
+    ...(p.costo === undefined ? {} : { costo: p.costo }),
   }).eq('id', id))
 }
 
