@@ -91,7 +91,9 @@ begin
 end $$;
 
 -- Venta: toma el costo actual de cada producto, descuenta stock y guarda la venta en una sola transacción.
-create or replace function registrar_venta(p_items jsonb, p_metodo text) returns uuid
+-- Sin p_forzar, falla si algún producto no tiene stock suficiente.
+drop function if exists registrar_venta(jsonb, text);
+create or replace function registrar_venta(p_items jsonb, p_metodo text, p_forzar boolean default false) returns uuid
 language plpgsql security invoker as $$
 declare
   v_items jsonb := '[]'::jsonb;
@@ -104,9 +106,14 @@ declare
 begin
   for v_item in select * from jsonb_array_elements(p_items) loop
     update productos set stock = stock - (v_item->>'cantidad')::integer
-    where id = (v_item->>'productoId')::uuid
+    where id = (v_item->>'productoId')::uuid and (p_forzar or stock >= (v_item->>'cantidad')::integer)
     returning costo into v_costo;
-    if not found then raise exception 'Producto % no encontrado', v_item->>'nombre'; end if;
+    if not found then
+      if exists (select 1 from productos where id = (v_item->>'productoId')::uuid) then
+        raise exception 'STOCK_INSUFICIENTE: %', v_item->>'nombre';
+      end if;
+      raise exception 'Producto % no encontrado', v_item->>'nombre';
+    end if;
     v_item := v_item || jsonb_build_object('costoUnit', v_costo);
     v_items := v_items || jsonb_build_array(v_item);
     v_subtotal := v_subtotal + (v_item->>'precioUnit')::numeric * (v_item->>'cantidad')::integer;

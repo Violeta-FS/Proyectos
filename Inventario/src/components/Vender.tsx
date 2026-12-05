@@ -56,7 +56,14 @@ export default function Vender({ datos, recargar }: PropsDatos) {
     if (metodo === 'Efectivo' && pago !== '' && Number(pago) < total) { setMsg({ tipo: 'error', texto: 'El pago es menor al total.' }); return }
     setCobrando(true)
     try {
-      await db.registrarVenta(items, metodo)
+      try {
+        await db.registrarVenta(items, metodo, faltantes.length > 0)
+      } catch (err) {
+        if (!(err instanceof db.StockInsuficiente)) throw err
+        await recargar()
+        if (!confirm(`Stock insuficiente: ${err.message} (otra caja vendió antes). ¿Vender de todos modos?`)) return
+        await db.registrarVenta(items, metodo, true)
+      }
       await recargar()
     } catch (err) {
       setMsg({ tipo: 'error', texto: (err as Error).message })

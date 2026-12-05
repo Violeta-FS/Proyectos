@@ -54,8 +54,12 @@ export async function eliminarPromocion(id: string) {
   check(await supabase.from('promociones').delete().eq('id', id))
 }
 
-export async function registrarVenta(items: ItemVenta[], metodoPago: string) {
-  check(await supabase.rpc('registrar_venta', { p_items: items, p_metodo: metodoPago }))
+export class StockInsuficiente extends Error {}
+
+export async function registrarVenta(items: ItemVenta[], metodoPago: string, forzar: boolean) {
+  const { error } = await supabase.rpc('registrar_venta', { p_items: items, p_metodo: metodoPago, p_forzar: forzar })
+  if (error?.message.startsWith('STOCK_INSUFICIENTE: ')) throw new StockInsuficiente(error.message.slice(20))
+  if (error) throw new Error(traducir(error.message))
 }
 
 export async function cancelarVenta(id: string) {
