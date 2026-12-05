@@ -150,7 +150,7 @@ begin
     from jsonb_array_elements(p_datos->'productos') x;
   insert into entradas (id, fecha, producto_id, cantidad, costo_unit, nota)
     select (x->>'id')::uuid, (x->>'fecha')::timestamptz,
-           (select id from productos where id = (x->>'productoId')::uuid),
+           (select id from productos where id = nullif(x->>'productoId', '')::uuid),
            (x->>'cantidad')::integer, (x->>'costoUnit')::numeric, coalesce(x->>'nota', '')
     from jsonb_array_elements(p_datos->'entradas') x;
   insert into promociones (id, nombre, producto_id, tipo, valor, n, m, inicio, fin, activa)
