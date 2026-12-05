@@ -19,6 +19,10 @@ Los datos se guardan en [Supabase](https://supabase.com) (PostgreSQL en la nube)
 4. En **Authentication → Sign In / Providers** desactiva **Allow new users to sign up**. Así nadie fuera de tu equipo puede crearse una cuenta, porque todo usuario con sesión ve y modifica el inventario.
 5. Crea las cuentas de tu equipo en **Authentication → Users → Add user → Create new user** (marca *Auto Confirm User*).
 
+## Publicar en Netlify
+
+`netlify.toml` ya trae el comando de build y la configuración de Supabase. En Netlify: **Add new project → Import an existing project → GitHub**, elige `Proyectos`, rama `main` y en **Base directory** pon `Inventario`.
+
 ## Uso
 
 ```bash

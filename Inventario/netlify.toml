@@ -1,0 +1,8 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Valores públicos: la publishable key está pensada para ir en el navegador; los datos los protegen el login y RLS.
+[build.environment]
+  VITE_SUPABASE_URL = "https://jgathyvizhodnkotagce.supabase.co"
+  VITE_SUPABASE_ANON_KEY = "sb_publishable_n7eFrSGhnXeLLmTJ0-CPMw_oJh3ZNHB"
