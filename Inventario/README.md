@@ -16,7 +16,8 @@ Los datos se guardan en [Supabase](https://supabase.com) (PostgreSQL en la nube)
 1. Crea un proyecto en [supabase.com](https://supabase.com/dashboard).
 2. En **SQL Editor** pega y ejecuta [`supabase/schema.sql`](supabase/schema.sql). Crea las tablas, las reglas de acceso (solo usuarios con sesión) y las funciones que registran ventas, entradas y cancelaciones de forma segura.
 3. Copia `.env.example` a `.env.local` y pon el **Project URL** y la **anon public key** (Project Settings → API).
-4. Crea los usuarios desde la app (botón *Crear cuenta*) o en **Authentication → Users**. Cuando todo tu equipo tenga cuenta, puedes desactivar los registros nuevos en **Authentication → Sign In / Providers → Allow new users to sign up**, para que nadie más pueda crear una.
+4. En **Authentication → Sign In / Providers** desactiva **Allow new users to sign up**. Así nadie fuera de tu equipo puede crearse una cuenta, porque todo usuario con sesión ve y modifica el inventario.
+5. Crea las cuentas de tu equipo en **Authentication → Users → Add user → Create new user** (marca *Auto Confirm User*).
 
 ## Uso
 
