@@ -18,6 +18,7 @@ export default function Promociones({ datos, setDatos }: Props) {
     if (!prod) return setError('Selecciona un producto válido por su código.')
     const n = Number(form.n), m = Number(form.m), valor = Number(form.valor)
     if (form.tipo === 'nxm' && !(n > m && m >= 0 && Number.isInteger(n) && Number.isInteger(m))) return setError('En NxM, N debe ser mayor que M (ej. 2x1, 3x2).')
+    if (form.tipo !== 'nxm' && form.valor === '') return setError('Captura el valor de la promoción.')
     if (form.tipo === 'porcentaje' && !(valor > 0 && valor <= 100)) return setError('El porcentaje debe estar entre 1 y 100.')
     if (form.tipo === 'precio' && !(valor >= 0 && valor < prod.precio)) return setError('El precio especial debe ser menor al precio de venta.')
     if (form.fin && form.fin < form.inicio) return setError('La fecha fin debe ser posterior al inicio.')
