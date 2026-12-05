@@ -1,19 +1,19 @@
 import { useState } from 'react'
-import type { Datos, Promocion, TipoPromo } from '../types'
-import { uid, hoy, promoVigente, descripcionPromo, money } from '../utils'
+import type { PropsDatos, TipoPromo } from '../types'
+import * as db from '../db'
+import { hoy, promoVigente, descripcionPromo, money } from '../utils'
 
-type Props = { datos: Datos; setDatos: React.Dispatch<React.SetStateAction<Datos>> }
 
 const vacio = { nombre: '', codigo: '', tipo: 'porcentaje' as TipoPromo, valor: '', n: '2', m: '1', inicio: hoy(), fin: '' }
 
-export default function Promociones({ datos, setDatos }: Props) {
+export default function Promociones({ datos, recargar }: PropsDatos) {
   const [form, setForm] = useState(vacio)
   const [error, setError] = useState('')
   const set = (k: keyof typeof vacio) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value })
 
   const prod = datos.productos.find((p) => p.codigo.toLowerCase() === form.codigo.trim().toLowerCase())
 
-  const guardar = (e: React.FormEvent) => {
+  const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!prod) return setError('Selecciona un producto válido por su código.')
     const n = Number(form.n), m = Number(form.m), valor = Number(form.valor)
@@ -22,14 +22,26 @@ export default function Promociones({ datos, setDatos }: Props) {
     if (form.tipo === 'porcentaje' && !(valor > 0 && valor <= 100)) return setError('El porcentaje debe estar entre 1 y 100.')
     if (form.tipo === 'precio' && !(valor >= 0 && valor < prod.precio)) return setError('El precio especial debe ser menor al precio de venta.')
     if (form.fin && form.fin < form.inicio) return setError('La fecha fin debe ser posterior al inicio.')
-    const promo: Promocion = { id: uid(), nombre: form.nombre.trim(), productoId: prod.id, tipo: form.tipo, valor, n, m, inicio: form.inicio, fin: form.fin, activa: true }
-    setDatos((d) => ({ ...d, promociones: [...d.promociones, promo] }))
-    setForm({ ...vacio, inicio: hoy() })
-    setError('')
+    try {
+      await db.crearPromocion({ nombre: form.nombre.trim(), productoId: prod.id, tipo: form.tipo, valor, n, m, inicio: form.inicio, fin: form.fin, activa: true })
+      await recargar()
+      setForm({ ...vacio, inicio: hoy() })
+      setError('')
+    } catch (err) {
+      setError((err as Error).message)
+    }
   }
 
-  const toggle = (id: string) => setDatos((d) => ({ ...d, promociones: d.promociones.map((p) => (p.id === id ? { ...p, activa: !p.activa } : p)) }))
-  const eliminar = (id: string) => confirm('¿Eliminar promoción?') && setDatos((d) => ({ ...d, promociones: d.promociones.filter((p) => p.id !== id) }))
+  const ejecutar = async (accion: Promise<void>) => {
+    try {
+      await accion
+      await recargar()
+    } catch (err) {
+      alert((err as Error).message)
+    }
+  }
+  const toggle = (id: string, activa: boolean) => ejecutar(db.actualizarPromocion(id, !activa))
+  const eliminar = (id: string) => { if (confirm('¿Eliminar promoción?')) ejecutar(db.eliminarPromocion(id)) }
 
   const f = hoy()
 
@@ -87,7 +99,7 @@ export default function Promociones({ datos, setDatos }: Props) {
                     <td>{descripcionPromo(p)}</td>
                     <td>{p.inicio || '…'} → {p.fin || 'sin fin'}</td>
                     <td className="actions">
-                      <button className="link" onClick={() => toggle(p.id)}>{p.activa ? 'Pausar' : 'Activar'}</button>
+                      <button className="link" onClick={() => toggle(p.id, p.activa)}>{p.activa ? 'Pausar' : 'Activar'}</button>
                       <button className="link danger" onClick={() => eliminar(p.id)}>Eliminar</button>
                     </td>
                   </tr>

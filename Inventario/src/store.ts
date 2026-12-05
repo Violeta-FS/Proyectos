@@ -1,32 +1,43 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Datos } from './types'
+import { cargarDatos } from './db'
+import { supabase } from './supabase'
 
-const KEY = 'inventario-datos-v1'
 const vacio: Datos = { productos: [], entradas: [], promociones: [], ventas: [] }
 
-function cargar(): Datos {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) return { ...vacio, ...JSON.parse(raw) }
-  } catch {
-    /* datos corruptos: iniciar vacío */
-  }
-  return vacio
-}
-
 export function useDatos() {
-  const [datos, setDatos] = useState<Datos>(cargar)
-  useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(datos))
-  }, [datos])
-  useEffect(() => {
-    const sincronizar = (e: StorageEvent) => {
-      if (e.key === KEY) setDatos(cargar())
+  const [datos, setDatos] = useState<Datos>(vacio)
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState('')
+
+  const recargar = useCallback(async () => {
+    try {
+      setDatos(await cargarDatos())
+      setError('')
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setCargando(false)
     }
-    window.addEventListener('storage', sincronizar)
-    return () => window.removeEventListener('storage', sincronizar)
   }, [])
-  return [datos, setDatos] as const
+
+  useEffect(() => {
+    recargar()
+    let t: ReturnType<typeof setTimeout>
+    const canal = supabase
+      .channel('inventario')
+      .on('postgres_changes', { event: '*', schema: 'public' }, () => {
+        clearTimeout(t)
+        t = setTimeout(recargar, 300)
+      })
+      .subscribe()
+    return () => {
+      clearTimeout(t)
+      supabase.removeChannel(canal)
+    }
+  }, [recargar])
+
+  return { datos, cargando, error, recargar }
 }
 
 const esObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object'

@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import type { Datos, Producto } from '../types'
-import { money, uid, hoy, promoVigente, descripcionPromo } from '../utils'
+import type { Producto, PropsDatos } from '../types'
+import { money, hoy, promoVigente, descripcionPromo } from '../utils'
+import * as db from '../db'
 
-type Props = { datos: Datos; setDatos: React.Dispatch<React.SetStateAction<Datos>> }
 
 const nuevo = { codigo: '', nombre: '', categoria: '', costo: '', precio: '', stock: '', stockMin: '' }
 
-export default function Productos({ datos, setDatos }: Props) {
+export default function Productos({ datos, recargar }: PropsDatos) {
   const [form, setForm] = useState(nuevo)
   const [editId, setEditId] = useState<string | null>(null)
   const [buscar, setBuscar] = useState('')
@@ -15,36 +15,28 @@ export default function Productos({ datos, setDatos }: Props) {
   const set = (k: keyof typeof nuevo) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [k]: e.target.value })
 
-  const guardar = (e: React.FormEvent) => {
+  const [guardando, setGuardando] = useState(false)
+
+  const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
     const codigo = form.codigo.trim()
     if (!codigo || !form.nombre.trim()) return setError('Código y nombre son obligatorios.')
     if (datos.productos.some((p) => p.codigo.toLowerCase() === codigo.toLowerCase() && p.id !== editId))
       return setError('Ya existe un producto con ese código.')
-    const costo = Number(form.costo) || 0
-    const precio = Number(form.precio) || 0
-    const stockMin = Number(form.stockMin) || 0
-    if (editId) {
-      setDatos((d) => ({
-        ...d,
-        productos: d.productos.map((p) =>
-          p.id === editId ? { ...p, codigo, nombre: form.nombre.trim(), categoria: form.categoria.trim(), costo, precio, stockMin } : p,
-        ),
-      }))
-    } else {
-      const stock = Math.max(Number(form.stock) || 0, 0)
-      const prod: Producto = { id: uid(), codigo, nombre: form.nombre.trim(), categoria: form.categoria.trim(), costo, precio, stock, stockMin }
-      setDatos((d) => ({
-        ...d,
-        productos: [...d.productos, prod],
-        entradas: stock > 0
-          ? [...d.entradas, { id: uid(), fecha: new Date().toISOString(), productoId: prod.id, cantidad: stock, costoUnit: costo, nota: 'Inventario inicial' }]
-          : d.entradas,
-      }))
+    const base = { codigo, nombre: form.nombre.trim(), categoria: form.categoria.trim(), costo: Number(form.costo) || 0, precio: Number(form.precio) || 0, stockMin: Number(form.stockMin) || 0 }
+    setGuardando(true)
+    try {
+      if (editId) await db.actualizarProducto(editId, base)
+      else await db.crearProducto({ ...base, stock: Math.max(Math.floor(Number(form.stock)) || 0, 0) })
+      await recargar()
+      setForm(nuevo)
+      setEditId(null)
+      setError('')
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setGuardando(false)
     }
-    setForm(nuevo)
-    setEditId(null)
-    setError('')
   }
 
   const editar = (p: Producto) => {
@@ -53,9 +45,14 @@ export default function Productos({ datos, setDatos }: Props) {
     setError('')
   }
 
-  const eliminar = (p: Producto) => {
+  const eliminar = async (p: Producto) => {
     if (!confirm(`¿Eliminar "${p.nombre}"? Su historial de ventas se conserva.`)) return
-    setDatos((d) => ({ ...d, productos: d.productos.filter((x) => x.id !== p.id), promociones: d.promociones.filter((x) => x.productoId !== p.id) }))
+    try {
+      await db.eliminarProducto(p.id)
+      await recargar()
+    } catch (err) {
+      alert((err as Error).message)
+    }
   }
 
   const q = buscar.toLowerCase()
@@ -86,7 +83,7 @@ export default function Productos({ datos, setDatos }: Props) {
         {editId && <p className="muted">Para aumentar el stock usa la pestaña "Entradas".</p>}
         {error && <p className="error">{error}</p>}
         <div className="row">
-          <button type="submit">{editId ? 'Guardar cambios' : 'Agregar producto'}</button>
+          <button type="submit" disabled={guardando}>{editId ? 'Guardar cambios' : 'Agregar producto'}</button>
           {editId && <button type="button" className="secondary" onClick={() => { setEditId(null); setForm(nuevo); setError('') }}>Cancelar</button>}
         </div>
       </form>

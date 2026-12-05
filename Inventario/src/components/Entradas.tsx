@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import type { Datos } from '../types'
-import { money, uid, fechaHora, round2 } from '../utils'
+import type { PropsDatos } from '../types'
+import { money, fechaHora } from '../utils'
+import * as db from '../db'
 
-type Props = { datos: Datos; setDatos: React.Dispatch<React.SetStateAction<Datos>> }
 
-export default function Entradas({ datos, setDatos }: Props) {
+export default function Entradas({ datos, recargar }: PropsDatos) {
   const [codigo, setCodigo] = useState('')
   const [cantidad, setCantidad] = useState('')
   const [costo, setCosto] = useState('')
@@ -13,23 +13,24 @@ export default function Entradas({ datos, setDatos }: Props) {
 
   const prod = datos.productos.find((p) => p.codigo.toLowerCase() === codigo.trim().toLowerCase())
 
-  const registrar = (e: React.FormEvent) => {
+  const [guardando, setGuardando] = useState(false)
+
+  const registrar = async (e: React.FormEvent) => {
     e.preventDefault()
     const cant = Number(cantidad)
     if (!prod) return setError('No existe un producto con ese código.')
-    if (!(cant > 0)) return setError('La cantidad debe ser mayor a 0.')
+    if (!(cant > 0) || !Number.isInteger(cant)) return setError('La cantidad debe ser un número entero mayor a 0.')
     const costoUnit = costo === '' ? prod.costo : Number(costo)
-    setDatos((d) => ({
-      ...d,
-      productos: d.productos.map((p) => {
-        if (p.id !== prod.id) return p
-        const stockPrevio = Math.max(p.stock, 0)
-        const nuevoCosto = stockPrevio + cant > 0 ? round2((stockPrevio * p.costo + cant * costoUnit) / (stockPrevio + cant)) : costoUnit
-        return { ...p, stock: p.stock + cant, costo: nuevoCosto }
-      }),
-      entradas: [...d.entradas, { id: uid(), fecha: new Date().toISOString(), productoId: prod.id, cantidad: cant, costoUnit, nota: nota.trim() }],
-    }))
-    setCodigo(''); setCantidad(''); setCosto(''); setNota(''); setError('')
+    setGuardando(true)
+    try {
+      await db.registrarEntrada(prod.id, cant, costoUnit, nota.trim())
+      await recargar()
+      setCodigo(''); setCantidad(''); setCosto(''); setNota(''); setError('')
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setGuardando(false)
+    }
   }
 
   const lista = [...datos.entradas].sort((a, b) => b.fecha.localeCompare(a.fecha))
@@ -49,7 +50,7 @@ export default function Entradas({ datos, setDatos }: Props) {
         </div>
         {prod && <p className="muted">{prod.nombre} · stock actual {prod.stock} · inversión de esta entrada: {money((Number(cantidad) || 0) * (costo === '' ? prod.costo : Number(costo)))}</p>}
         {error && <p className="error">{error}</p>}
-        <button type="submit">Registrar entrada</button>
+        <button type="submit" disabled={guardando}>Registrar entrada</button>
       </form>
 
       <div className="card wide">

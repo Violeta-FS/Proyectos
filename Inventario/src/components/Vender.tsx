@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import type { Datos, ItemVenta, Venta } from '../types'
-import { money, uid, mejorPromo, round2 } from '../utils'
+import type { ItemVenta, PropsDatos } from '../types'
+import { money, mejorPromo, round2 } from '../utils'
+import * as db from '../db'
 
-type Props = { datos: Datos; setDatos: React.Dispatch<React.SetStateAction<Datos>> }
 
-export default function Vender({ datos, setDatos }: Props) {
+export default function Vender({ datos, recargar }: PropsDatos) {
+  const [cobrando, setCobrando] = useState(false)
   const [carrito, setCarrito] = useState<{ productoId: string; cantidad: number }[]>([])
   const [codigo, setCodigo] = useState('')
   const [metodo, setMetodo] = useState('Efectivo')
@@ -48,23 +49,21 @@ export default function Vender({ datos, setDatos }: Props) {
   const cambiarCant = (id: string, cant: number) =>
     setCarrito((cart) => (cant <= 0 ? cart.filter((x) => x.productoId !== id) : cart.map((x) => (x.productoId === id ? { ...x, cantidad: cant } : x))))
 
-  const cobrar = () => {
+  const cobrar = async () => {
     if (!items.length) return
     const faltantes = items.filter((i) => i.cantidad > (datos.productos.find((p) => p.id === i.productoId)?.stock ?? 0))
     if (faltantes.length && !confirm(`Stock insuficiente: ${faltantes.map((f) => f.nombre).join(', ')}. ¿Vender de todos modos?`)) return
     if (metodo === 'Efectivo' && pago !== '' && Number(pago) < total) { setMsg({ tipo: 'error', texto: 'El pago es menor al total.' }); return }
-    const venta: Venta = {
-      id: uid(), fecha: new Date().toISOString(), items, subtotal, descuento, total, costoTotal,
-      ganancia: round2(total - costoTotal), metodoPago: metodo, cancelada: false,
+    setCobrando(true)
+    try {
+      await db.registrarVenta(items, metodo)
+      await recargar()
+    } catch (err) {
+      setMsg({ tipo: 'error', texto: (err as Error).message })
+      return
+    } finally {
+      setCobrando(false)
     }
-    setDatos((d) => ({
-      ...d,
-      ventas: [...d.ventas, venta],
-      productos: d.productos.map((p) => {
-        const it = items.find((i) => i.productoId === p.id)
-        return it ? { ...p, stock: p.stock - it.cantidad } : p
-      }),
-    }))
     const cambio = metodo === 'Efectivo' && pago !== '' ? ` · Cambio: ${money(Number(pago) - total)}` : ''
     setMsg({ tipo: 'ok', texto: `Venta registrada por ${money(total)}${cambio}` })
     setCarrito([]); setPago('')
@@ -121,7 +120,7 @@ export default function Vender({ datos, setDatos }: Props) {
         </div>
         {metodo === 'Efectivo' && pago !== '' && Number(pago) >= total && <p className="success">Cambio: {money(Number(pago) - total)}</p>}
         <div className="row">
-          <button onClick={cobrar} disabled={!items.length}>Cobrar</button>
+          <button onClick={cobrar} disabled={!items.length || cobrando}>Cobrar</button>
           <button className="secondary" onClick={() => { setCarrito([]); setMsg(null) }} disabled={!items.length}>Vaciar</button>
         </div>
       </div>

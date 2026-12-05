@@ -63,3 +63,8 @@ export interface Datos {
   promociones: Promocion[]
   ventas: Venta[]
 }
+
+export interface PropsDatos {
+  datos: Datos
+  recargar: () => Promise<void>
+}
