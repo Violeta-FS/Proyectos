@@ -165,6 +165,26 @@ begin
     from jsonb_array_elements(p_datos->'ventas') x;
 end $$;
 
+-- Todos los datos en un solo JSON: una sola lectura consistente y sin el límite de filas de la API.
+create or replace function obtener_datos() returns jsonb
+language sql stable security invoker as $$
+  select jsonb_build_object(
+    'productos', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', id, 'codigo', codigo, 'nombre', nombre, 'categoria', categoria, 'costo', costo,
+      'precio', precio, 'stock', stock, 'stockMin', stock_min) order by creado) from productos), '[]'::jsonb),
+    'entradas', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', id, 'fecha', fecha, 'productoId', coalesce(producto_id::text, ''), 'cantidad', cantidad,
+      'costoUnit', costo_unit, 'nota', nota) order by fecha) from entradas), '[]'::jsonb),
+    'promociones', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', id, 'nombre', nombre, 'productoId', producto_id, 'tipo', tipo, 'valor', valor,
+      'n', n, 'm', m, 'inicio', inicio, 'fin', fin, 'activa', activa)) from promociones), '[]'::jsonb),
+    'ventas', coalesce((select jsonb_agg(jsonb_build_object(
+      'id', id, 'fecha', fecha, 'items', items, 'subtotal', subtotal, 'descuento', descuento,
+      'total', total, 'costoTotal', costo_total, 'ganancia', ganancia, 'metodoPago', metodo_pago,
+      'cancelada', cancelada) order by fecha) from ventas), '[]'::jsonb)
+  )
+$$;
+
 -- Actualizaciones en tiempo real entre dispositivos.
 do $$
 declare t text;

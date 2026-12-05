@@ -1,9 +1,6 @@
 import { supabase } from './supabase'
 import type { Datos, ItemVenta, Producto, Promocion } from './types'
 
-type Fila = Record<string, unknown>
-const num = (x: unknown) => Number(x ?? 0)
-
 function check<T>({ data, error }: { data: T; error: { message: string } | null }): T {
   if (error) throw new Error(traducir(error.message))
   return data
@@ -16,31 +13,7 @@ function traducir(msg: string) {
 }
 
 export async function cargarDatos(): Promise<Datos> {
-  const [p, e, pr, v] = await Promise.all([
-    supabase.from('productos').select('*'),
-    supabase.from('entradas').select('*'),
-    supabase.from('promociones').select('*'),
-    supabase.from('ventas').select('*'),
-  ])
-  return {
-    productos: (check(p) as Fila[]).map((r) => ({
-      id: r.id as string, codigo: r.codigo as string, nombre: r.nombre as string, categoria: r.categoria as string,
-      costo: num(r.costo), precio: num(r.precio), stock: num(r.stock), stockMin: num(r.stock_min),
-    })),
-    entradas: (check(e) as Fila[]).map((r) => ({
-      id: r.id as string, fecha: r.fecha as string, productoId: (r.producto_id as string) ?? '',
-      cantidad: num(r.cantidad), costoUnit: num(r.costo_unit), nota: r.nota as string,
-    })),
-    promociones: (check(pr) as Fila[]).map((r) => ({
-      id: r.id as string, nombre: r.nombre as string, productoId: r.producto_id as string, tipo: r.tipo as Promocion['tipo'],
-      valor: num(r.valor), n: num(r.n), m: num(r.m), inicio: r.inicio as string, fin: r.fin as string, activa: r.activa as boolean,
-    })),
-    ventas: (check(v) as Fila[]).map((r) => ({
-      id: r.id as string, fecha: r.fecha as string, items: r.items as ItemVenta[], subtotal: num(r.subtotal),
-      descuento: num(r.descuento), total: num(r.total), costoTotal: num(r.costo_total), ganancia: num(r.ganancia),
-      metodoPago: r.metodo_pago as string, cancelada: r.cancelada as boolean,
-    })),
-  }
+  return check(await supabase.rpc('obtener_datos')) as Datos
 }
 
 type DatosProducto = Omit<Producto, 'id'>
