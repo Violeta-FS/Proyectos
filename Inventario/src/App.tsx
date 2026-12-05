@@ -77,7 +77,7 @@ function Inventario({ email }: { email: string }) {
           ))}
         </nav>
         <div className="row">
-          <button className="secondary small" onClick={exportar}>Respaldar</button>
+          <button className="secondary small" onClick={exportar} disabled={cargando || !!error}>Respaldar</button>
           <button className="secondary small" onClick={() => file.current?.click()}>Restaurar</button>
           <input ref={file} type="file" accept="application/json" hidden onChange={importar} />
           <span className="muted small" title={email}>{email}</span>
