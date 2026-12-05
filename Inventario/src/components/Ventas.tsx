@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import type { Datos, Venta } from '../types'
-import { money, fechaHora, fechaLocal, hoy } from '../utils'
+import { money, fechaHora, fechaLocal, hoy, round2 } from '../utils'
 
 type Props = { datos: Datos; setDatos: React.Dispatch<React.SetStateAction<Datos>> }
 
@@ -19,8 +19,13 @@ export default function Ventas({ datos, setDatos }: Props) {
       ...d,
       ventas: d.ventas.map((x) => (x.id === v.id ? { ...x, cancelada: true } : x)),
       productos: d.productos.map((p) => {
-        const cant = v.items.filter((i) => i.productoId === p.id).reduce((s, i) => s + i.cantidad, 0)
-        return cant ? { ...p, stock: p.stock + cant } : p
+        const its = v.items.filter((i) => i.productoId === p.id)
+        const cant = its.reduce((s, i) => s + i.cantidad, 0)
+        if (!cant) return p
+        const costoDevuelto = its.reduce((s, i) => s + i.cantidad * i.costoUnit, 0)
+        const stockPrevio = Math.max(p.stock, 0)
+        const costo = round2((stockPrevio * p.costo + costoDevuelto) / (stockPrevio + cant))
+        return { ...p, stock: p.stock + cant, costo }
       }),
     }))
   }
