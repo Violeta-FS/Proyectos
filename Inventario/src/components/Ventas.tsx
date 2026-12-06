@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import type { PropsDatos, Venta } from '../types'
-import { money, fechaHora, fechaLocal, hoy } from '../utils'
+import { gananciaDe, money, fechaHora, fechaLocal, hoy } from '../utils'
 import * as db from '../db'
 
 
@@ -26,7 +26,7 @@ export default function Ventas({ datos, recargar, cargarDesde }: PropsDatos & { 
 
   const validas = lista.filter((v) => !v.cancelada)
   const total = validas.reduce((s, v) => s + v.total, 0)
-  const ganancia = validas.reduce((s, v) => s + v.ganancia, 0)
+  const ganancia = validas.reduce((s, v) => s + gananciaDe(v), 0)
 
   return (
     <div className="card">
@@ -52,7 +52,7 @@ export default function Ventas({ datos, recargar, cargarDesde }: PropsDatos & { 
                   <td className="num">{v.descuento ? '-' + money(v.descuento) : ''}</td>
                   <td className="num">{money(v.total)}</td>
                   <td className="num">{money(v.costoTotal)}</td>
-                  <td className={'num ' + (v.ganancia < 0 ? 'neg' : 'pos')}>{money(v.ganancia)}</td>
+                  <td className={'num ' + (gananciaDe(v) < 0 ? 'neg' : 'pos')}>{money(gananciaDe(v))}</td>
                   <td className="actions">
                     <button className="link" onClick={() => setAbierta(abierta === v.id ? null : v.id)}>{abierta === v.id ? 'Ocultar' : 'Detalle'}</button>
                     {!v.cancelada && <button className="link danger" onClick={() => cancelar(v)}>Cancelar</button>}

@@ -1,4 +1,4 @@
-import type { Producto, Promocion } from './types'
+import type { Producto, Promocion, Venta } from './types'
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -24,6 +24,10 @@ export const round2 = (n: number) => Math.round(n * 100) / 100
 export const COMISION_TARJETA = 0.04
 export const comisionDe = (precioUnit: number, cantidad: number, descuento: number, metodo: string) =>
   metodo === 'Tarjeta' ? round2((precioUnit * cantidad - descuento) * COMISION_TARJETA) : 0
+
+// Se calcula desde los productos para que coincida con Resumen aunque la venta se guardara sin restar la comisión.
+export const gananciaDe = (v: Venta) =>
+  round2(v.total - v.costoTotal - v.items.reduce((s, i) => s + (i.comision ?? 0), 0))
 
 export function promoVigente(p: Promocion, fecha = hoy()) {
   return p.activa && (!p.inicio || p.inicio <= fecha) && (!p.fin || p.fin >= fecha)
