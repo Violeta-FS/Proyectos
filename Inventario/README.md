@@ -21,7 +21,7 @@ Los datos se guardan en [Supabase](https://supabase.com) (PostgreSQL en la nube)
 
 ## Publicar en Netlify
 
-`netlify.toml` ya trae el comando de build y la configuración de Supabase. En Netlify: **Add new project → Import an existing project → GitHub**, elige `Proyectos`, rama `main` y en **Base directory** pon `Inventario`.
+`netlify.toml` trae el comando de build y `.env.production` la configuración pública de Supabase (la publishable key está pensada para ir en el navegador; los datos los protegen el login y RLS). En Netlify: **Add new project → Import an existing project → GitHub**, elige `Proyectos`, rama `main` y en **Base directory** pon `Inventario`.
 
 ## Uso
 
