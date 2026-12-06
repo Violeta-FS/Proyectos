@@ -22,57 +22,68 @@ const unir = <T extends { id: string; fecha: string }>(a: T[], b: T[]) => {
 
 type Cambio = { table: string; eventType: string; new: Record<string, unknown>; old: Record<string, unknown> }
 
+function aplicarA(d: Datos, c: Cambio, desde: string | null): Datos {
+  const borrar = c.eventType === 'DELETE'
+  const id = String((borrar ? c.old : c.new).id)
+  if (c.table === 'productos') return { ...d, productos: borrar ? quitar(d.productos, id) : poner(d.productos, aProducto(c.new)) }
+  if (c.table === 'promociones') return { ...d, promociones: borrar ? quitar(d.promociones, id) : poner(d.promociones, aPromocion(c.new)) }
+  if (c.table === 'entradas') return { ...d, entradas: borrar ? quitar(d.entradas, id) : poner(d.entradas, aEntrada(c.new)).sort(porFecha) }
+  if (c.table === 'ventas') {
+    if (borrar) return { ...d, ventas: quitar(d.ventas, id) }
+    const v = aVenta(c.new)
+    if (desde && v.fecha < desde) return d
+    return { ...d, ventas: poner(d.ventas, v).sort(porFecha) }
+  }
+  return d
+}
+
 export function useDatos() {
   const [datos, setDatos] = useState<Datos>(vacio)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   // null = todo el historial ya está descargado
   const desdeRef = useRef<string | null>(inicioMesPasado())
+  // Cambios recibidos en tiempo real; se vuelven a aplicar sobre cada descarga por si ésta leyó datos más viejos.
+  const recientes = useRef<{ t: number; c: Cambio }[]>([])
 
   const aplicar = useCallback((c: Cambio) => {
-    const id = String((c.eventType === 'DELETE' ? c.old : c.new).id)
-    setDatos((d) => {
-      const borrar = c.eventType === 'DELETE'
-      if (c.table === 'productos') return { ...d, productos: borrar ? quitar(d.productos, id) : poner(d.productos, aProducto(c.new)) }
-      if (c.table === 'promociones') return { ...d, promociones: borrar ? quitar(d.promociones, id) : poner(d.promociones, aPromocion(c.new)) }
-      if (c.table === 'entradas') return { ...d, entradas: borrar ? quitar(d.entradas, id) : poner(d.entradas, aEntrada(c.new)).sort(porFecha) }
-      if (c.table === 'ventas') {
-        if (borrar) return { ...d, ventas: quitar(d.ventas, id) }
-        const v = aVenta(c.new)
-        if (desdeRef.current && v.fecha < desdeRef.current) return d
-        return { ...d, ventas: poner(d.ventas, v).sort(porFecha) }
-      }
-      return d
-    })
+    const t = Date.now()
+    recientes.current = [...recientes.current.filter((x) => t - x.t < 120000), { t, c }]
+    setDatos((d) => aplicarA(d, c, desdeRef.current))
   }, [])
+
+  const conCambiosDesde = useCallback((t0: number, d: Datos) =>
+    recientes.current.filter((x) => x.t >= t0).reduce((acc, x) => aplicarA(acc, x.c, desdeRef.current), d), [])
 
   // Recarga completa (productos, promociones, entradas y las ventas ya descargadas).
   const recargarTodo = useCallback(async () => {
     try {
+      const t0 = Date.now()
       const desde = desdeRef.current
       const [catalogo, ventas] = await Promise.all([cargarCatalogo(), cargarVentas(desde ?? undefined)])
-      if (desde === desdeRef.current) setDatos({ ...catalogo, ventas })
-      else setDatos((d) => ({ ...catalogo, ventas: unir(d.ventas, ventas) }))
+      if (desde === desdeRef.current) setDatos(conCambiosDesde(t0, { ...catalogo, ventas }))
+      else setDatos((d) => conCambiosDesde(t0, { ...catalogo, ventas: unir(d.ventas, ventas) }))
       setError('')
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setCargando(false)
     }
-  }, [])
+  }, [conCambiosDesde])
 
   // Después de guardar algo: catálogo y ventas de las últimas 48 h (los demás cambios llegan en tiempo real).
   const recargar = useCallback(async () => {
     try {
-      const reciente = new Date(Date.now() - 2 * 86400000).toISOString()
+      const t0 = Date.now()
+      const reciente = new Date(t0 - 2 * 86400000).toISOString()
       const desde = desdeRef.current && desdeRef.current > reciente ? desdeRef.current : reciente
       const [catalogo, ventas] = await Promise.all([cargarCatalogo(), cargarVentas(desde)])
-      setDatos((d) => ({ ...catalogo, ventas: unir(d.ventas, ventas) }))
+      setDatos((d) => conCambiosDesde(t0, { ...catalogo, ventas: unir(d.ventas, ventas) }))
       setError('')
     } catch (e) {
       setError((e as Error).message)
     }
-  }, [])
+  }, [conCambiosDesde])
 
   // Descarga ventas anteriores cuando se consultan (fecha 'YYYY-MM-DD'; vacío = todo).
   const cargarDesde = useCallback(async (fecha: string) => {
