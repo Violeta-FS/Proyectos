@@ -41,16 +41,16 @@ export const aVenta = (r: Fila): Venta => ({
   ganancia: num(r.ganancia), metodoPago: str(r.metodo_pago), cancelada: Boolean(r.cancelada),
 })
 
-// La API devuelve máximo 1000 filas por petición.
+// La API limita las filas por petición (1000 por defecto); se pide por páginas hasta recibir una vacía.
 async function todas(tabla: string, orden: string, desde?: string, hasta?: string): Promise<Fila[]> {
   const filas: Fila[] = []
-  for (let i = 0; ; i += 1000) {
+  for (let i = 0; ; i = filas.length) {
     let q = supabase.from(tabla).select('*')
     if (desde) q = q.gte('fecha', desde)
     if (hasta) q = q.lt('fecha', hasta)
     const lote = check(await q.order(orden).order('id').range(i, i + 999)) as Fila[]
+    if (!lote.length) return filas
     filas.push(...lote)
-    if (lote.length < 1000) return filas
   }
 }
 
