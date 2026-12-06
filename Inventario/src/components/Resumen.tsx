@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Datos } from '../types'
-import { money, fechaLocal, hoy } from '../utils'
+import { money, fechaLocal, hoy, seccion, SECCIONES, type Seccion } from '../utils'
 
 const inicioMes = () => hoy().slice(0, 8) + '01'
 
@@ -9,19 +9,43 @@ export default function Resumen({ datos }: { datos: Datos }) {
   const [hasta, setHasta] = useState(hoy())
   const enRango = (iso: string) => { const f = fechaLocal(iso); return (!desde || f >= desde) && (!hasta || f <= hasta) }
 
-  const ventas = datos.ventas.filter((v) => !v.cancelada && enRango(v.fecha))
-  const entradas = datos.entradas.filter((e) => enRango(e.fecha))
+  const [sec, setSec] = useState<Seccion | ''>('')
+  const enSec = (codigo: string) => !sec || seccion(codigo) === sec
+  const codigoDe = new Map(datos.productos.map((p) => [p.id, p.codigo]))
 
-  const ingresos = ventas.reduce((s, v) => s + v.total, 0)
-  const costoVendido = ventas.reduce((s, v) => s + v.costoTotal, 0)
+  const ventas = datos.ventas
+    .filter((v) => !v.cancelada && enRango(v.fecha))
+    .map((v) => ({ ...v, items: v.items.filter((i) => enSec(i.codigo)) }))
+    .filter((v) => v.items.length)
+  const items = ventas.flatMap((v) => v.items)
+  const productos = datos.productos.filter((p) => enSec(p.codigo))
+  const entradasTodas = datos.entradas.filter((e) => !sec || (codigoDe.has(e.productoId) && enSec(codigoDe.get(e.productoId)!)))
+  const entradas = entradasTodas.filter((e) => enRango(e.fecha))
+
+  const ingresos = items.reduce((s, i) => s + i.precioUnit * i.cantidad - i.descuento, 0)
+  const costoVendido = items.reduce((s, i) => s + i.costoUnit * i.cantidad, 0)
   const ganancia = ingresos - costoVendido
-  const descuentos = ventas.reduce((s, v) => s + v.descuento, 0)
+  const descuentos = items.reduce((s, i) => s + i.descuento, 0)
   const inversionPeriodo = entradas.reduce((s, e) => s + e.cantidad * e.costoUnit, 0)
-  const inversionTotal = datos.entradas.reduce((s, e) => s + e.cantidad * e.costoUnit, 0)
-  const valorCosto = datos.productos.reduce((s, p) => s + Math.max(p.stock, 0) * p.costo, 0)
-  const valorVenta = datos.productos.reduce((s, p) => s + Math.max(p.stock, 0) * p.precio, 0)
+  const inversionTotal = entradasTodas.reduce((s, e) => s + e.cantidad * e.costoUnit, 0)
+  const valorCosto = productos.reduce((s, p) => s + Math.max(p.stock, 0) * p.costo, 0)
+  const valorVenta = productos.reduce((s, p) => s + Math.max(p.stock, 0) * p.precio, 0)
   const margen = ingresos ? (ganancia / ingresos) * 100 : 0
   const roi = costoVendido ? (ganancia / costoVendido) * 100 : 0
+
+  const porSeccion = SECCIONES.map((nombre) => {
+    const r = { nombre, ventas: 0, ingresos: 0, costo: 0, inversion: 0, inventario: 0 }
+    for (const v of datos.ventas)
+      if (!v.cancelada && enRango(v.fecha)) {
+        const its = v.items.filter((i) => seccion(i.codigo) === nombre)
+        if (its.length) r.ventas++
+        for (const i of its) { r.ingresos += i.precioUnit * i.cantidad - i.descuento; r.costo += i.costoUnit * i.cantidad }
+      }
+    for (const e of datos.entradas)
+      if (enRango(e.fecha) && codigoDe.has(e.productoId) && seccion(codigoDe.get(e.productoId)!) === nombre) r.inversion += e.cantidad * e.costoUnit
+    for (const p of datos.productos) if (seccion(p.codigo) === nombre) r.inventario += Math.max(p.stock, 0) * p.costo
+    return r
+  })
 
   const porProducto = new Map<string, { codigo: string; nombre: string; cantidad: number; ingresos: number; costo: number; descuento: number }>()
   for (const v of ventas)
@@ -39,18 +63,43 @@ export default function Resumen({ datos }: { datos: Datos }) {
   for (const v of ventas) {
     const f = fechaLocal(v.fecha)
     const r = porDia.get(f) ?? { ingresos: 0, ganancia: 0 }
-    r.ingresos += v.total; r.ganancia += v.ganancia
+    for (const i of v.items) { r.ingresos += i.precioUnit * i.cantidad - i.descuento; r.ganancia += (i.precioUnit - i.costoUnit) * i.cantidad - i.descuento }
     porDia.set(f, r)
   }
   const dias = [...porDia.entries()].sort((a, b) => a[0].localeCompare(b[0]))
   const maxDia = Math.max(1, ...dias.map(([, d]) => d.ingresos))
-  const bajos = datos.productos.filter((p) => p.stock <= p.stockMin)
+  const bajos = productos.filter((p) => p.stock <= p.stockMin)
 
   return (
     <div className="stack">
       <div className="row">
         <label className="inline">Desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
         <label className="inline">Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
+        <label className="inline">Sección
+          <select value={sec} onChange={(e) => setSec(e.target.value as Seccion | '')}>
+            <option value="">Todas</option>
+            {SECCIONES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+      </div>
+
+      <div className="card">
+        <h2>Por sección</h2>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Sección</th><th className="num">Ventas</th><th className="num">Ingresos</th><th className="num">Costo</th><th className="num">Ganancia</th><th className="num">Inversión periodo</th><th className="num">Inventario a costo</th></tr></thead>
+            <tbody>
+              {porSeccion.map((r) => (
+                <tr key={r.nombre} className={sec === r.nombre ? 'selected' : ''}>
+                  <td><strong>{r.nombre}</strong></td><td className="num">{r.ventas}</td>
+                  <td className="num">{money(r.ingresos)}</td><td className="num">{money(r.costo)}</td>
+                  <td className={'num ' + (r.ingresos - r.costo < 0 ? 'neg' : 'pos')}>{money(r.ingresos - r.costo)}</td>
+                  <td className="num">{money(r.inversion)}</td><td className="num">{money(r.inventario)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="kpis">

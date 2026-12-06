@@ -46,3 +46,13 @@ export function mejorPromo(producto: Producto, cantidad: number, promos: Promoci
   }
   return best
 }
+
+export const SECCIONES = ['CH', 'N', 'Otros'] as const
+export type Seccion = (typeof SECCIONES)[number]
+
+export function seccion(codigo: string): Seccion {
+  const c = codigo.trim().toUpperCase()
+  if (c.startsWith('CH')) return 'CH'
+  if (c.startsWith('N')) return 'N'
+  return 'Otros'
+}

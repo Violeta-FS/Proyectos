@@ -89,3 +89,4 @@ tr.detalle > td { background: #f8f9fc; }
 .login form { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: .75rem; }
 .login label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; }
 .centrado { min-height: 100vh; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 1rem; }
+tr.selected td { background: color-mix(in srgb, var(--primary, #3b5bdb) 10%, transparent); }
