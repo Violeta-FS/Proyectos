@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { useDatos, validarDatos } from './store'
 import { configurado, supabase } from './supabase'
-import { restaurarRespaldo } from './db'
+import { cargarDatos, restaurarRespaldo } from './db'
 import Login from './components/Login'
 import { hoy } from './utils'
 import Resumen from './components/Resumen'
@@ -31,12 +31,18 @@ export default function App() {
 }
 
 function Inventario({ email }: { email: string }) {
-  const { datos, cargando, error, recargar } = useDatos()
+  const { datos, cargando, error, recargar, cargarDesde } = useDatos()
   const [tab, setTab] = useState<Tab>('Resumen')
   const file = useRef<HTMLInputElement>(null)
 
-  const exportar = () => {
-    const blob = new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' })
+  const exportar = async () => {
+    let todo
+    try {
+      todo = await cargarDatos()
+    } catch (err) {
+      return alert(`No se pudo respaldar: ${(err as Error).message}`)
+    }
+    const blob = new Blob([JSON.stringify(todo, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `inventario-respaldo-${hoy()}.json`
@@ -87,12 +93,12 @@ function Inventario({ email }: { email: string }) {
       <main>
         {error && <p className="error">Error al cargar datos: {error}</p>}
         {cargando ? <p className="muted">Cargando datos…</p> : <>
-        {tab === 'Resumen' && <Resumen datos={datos} />}
+        {tab === 'Resumen' && <Resumen datos={datos} cargarDesde={cargarDesde} />}
         {tab === 'Productos' && <Productos {...props} />}
         {tab === 'Entradas' && <Entradas {...props} />}
         {tab === 'Promociones' && <Promociones {...props} />}
         {tab === 'Vender' && <Vender {...props} />}
-        {tab === 'Ventas' && <Ventas {...props} />}
+        {tab === 'Ventas' && <Ventas {...props} cargarDesde={cargarDesde} />}
         </>}
       </main>
     </div>

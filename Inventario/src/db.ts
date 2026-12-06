@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Datos, ItemVenta, Producto, Promocion } from './types'
+import type { Datos, Entrada, ItemVenta, Producto, Promocion, Venta } from './types'
 
 function check<T>({ data, error }: { data: T; error: { message: string } | null }): T {
   if (error) throw new Error(traducir(error.message))
@@ -12,8 +12,57 @@ function traducir(msg: string) {
   return msg
 }
 
+// Todo el historial (para respaldos).
 export async function cargarDatos(): Promise<Datos> {
   return check(await supabase.rpc('obtener_datos')) as Datos
+}
+
+type Fila = Record<string, unknown>
+const num = (x: unknown) => Number(x ?? 0)
+const str = (x: unknown) => (x == null ? '' : String(x))
+// Realtime puede mandar timestamptz sin zona horaria; en ese caso es UTC.
+const iso = (x: unknown) => { const t = str(x); return /[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z' }
+
+export const aProducto = (r: Fila): Producto => ({
+  id: str(r.id), codigo: str(r.codigo), nombre: str(r.nombre), categoria: str(r.categoria),
+  costo: num(r.costo), precio: num(r.precio), stock: num(r.stock), stockMin: num(r.stock_min),
+})
+export const aPromocion = (r: Fila): Promocion => ({
+  id: str(r.id), nombre: str(r.nombre), productoId: str(r.producto_id), tipo: r.tipo as Promocion['tipo'],
+  valor: num(r.valor), n: num(r.n), m: num(r.m), inicio: str(r.inicio), fin: str(r.fin), activa: Boolean(r.activa),
+})
+export const aEntrada = (r: Fila): Entrada => ({
+  id: str(r.id), fecha: iso(r.fecha), productoId: str(r.producto_id), cantidad: num(r.cantidad),
+  costoUnit: num(r.costo_unit), nota: str(r.nota),
+})
+export const aVenta = (r: Fila): Venta => ({
+  id: str(r.id), fecha: iso(r.fecha), items: (typeof r.items === 'string' ? JSON.parse(r.items) : r.items) as ItemVenta[],
+  subtotal: num(r.subtotal), descuento: num(r.descuento), total: num(r.total), costoTotal: num(r.costo_total),
+  ganancia: num(r.ganancia), metodoPago: str(r.metodo_pago), cancelada: Boolean(r.cancelada),
+})
+
+// La API devuelve máximo 1000 filas por petición.
+async function todas(tabla: string, orden: string, desde?: string, hasta?: string): Promise<Fila[]> {
+  const filas: Fila[] = []
+  for (let i = 0; ; i += 1000) {
+    let q = supabase.from(tabla).select('*')
+    if (desde) q = q.gte('fecha', desde)
+    if (hasta) q = q.lt('fecha', hasta)
+    const lote = check(await q.order(orden).order('id').range(i, i + 999)) as Fila[]
+    filas.push(...lote)
+    if (lote.length < 1000) return filas
+  }
+}
+
+export async function cargarCatalogo() {
+  const [productos, promociones, entradas] = await Promise.all([
+    todas('productos', 'creado'), todas('promociones', 'id'), todas('entradas', 'fecha'),
+  ])
+  return { productos: productos.map(aProducto), promociones: promociones.map(aPromocion), entradas: entradas.map(aEntrada) }
+}
+
+export async function cargarVentas(desde?: string, hasta?: string) {
+  return (await todas('ventas', 'fecha', desde, hasta)).map(aVenta)
 }
 
 type DatosProducto = Omit<Producto, 'id'>

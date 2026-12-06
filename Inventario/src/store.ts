@@ -1,18 +1,58 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Datos } from './types'
-import { cargarDatos } from './db'
+import { aEntrada, aProducto, aPromocion, aVenta, cargarCatalogo, cargarVentas } from './db'
 import { supabase } from './supabase'
 
 const vacio: Datos = { productos: [], entradas: [], promociones: [], ventas: [] }
+
+// Por defecto solo se descargan las ventas desde el inicio del mes pasado.
+const inicioMesPasado = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() - 1, 1).toISOString() }
+const inicioDia = (fecha: string) => new Date(fecha + 'T00:00:00').toISOString()
+const porFecha = <T extends { fecha: string }>(a: T, b: T) => a.fecha.localeCompare(b.fecha)
+
+function poner<T extends { id: string }>(lista: T[], x: T) {
+  const i = lista.findIndex((y) => y.id === x.id)
+  return i < 0 ? [...lista, x] : lista.map((y, j) => (j === i ? x : y))
+}
+const quitar = <T extends { id: string }>(lista: T[], id: string) => lista.filter((y) => y.id !== id)
+const unir = <T extends { id: string; fecha: string }>(a: T[], b: T[]) => {
+  const ids = new Set(b.map((x) => x.id))
+  return [...a.filter((x) => !ids.has(x.id)), ...b].sort(porFecha)
+}
+
+type Cambio = { table: string; eventType: string; new: Record<string, unknown>; old: Record<string, unknown> }
 
 export function useDatos() {
   const [datos, setDatos] = useState<Datos>(vacio)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
+  // null = todo el historial ya está descargado
+  const desdeRef = useRef<string | null>(inicioMesPasado())
 
-  const recargar = useCallback(async () => {
+  const aplicar = useCallback((c: Cambio) => {
+    const id = String((c.eventType === 'DELETE' ? c.old : c.new).id)
+    setDatos((d) => {
+      const borrar = c.eventType === 'DELETE'
+      if (c.table === 'productos') return { ...d, productos: borrar ? quitar(d.productos, id) : poner(d.productos, aProducto(c.new)) }
+      if (c.table === 'promociones') return { ...d, promociones: borrar ? quitar(d.promociones, id) : poner(d.promociones, aPromocion(c.new)) }
+      if (c.table === 'entradas') return { ...d, entradas: borrar ? quitar(d.entradas, id) : poner(d.entradas, aEntrada(c.new)).sort(porFecha) }
+      if (c.table === 'ventas') {
+        if (borrar) return { ...d, ventas: quitar(d.ventas, id) }
+        const v = aVenta(c.new)
+        if (desdeRef.current && v.fecha < desdeRef.current) return d
+        return { ...d, ventas: poner(d.ventas, v).sort(porFecha) }
+      }
+      return d
+    })
+  }, [])
+
+  // Recarga completa (productos, promociones, entradas y las ventas ya descargadas).
+  const recargarTodo = useCallback(async () => {
     try {
-      setDatos(await cargarDatos())
+      const desde = desdeRef.current
+      const [catalogo, ventas] = await Promise.all([cargarCatalogo(), cargarVentas(desde ?? undefined)])
+      if (desde === desdeRef.current) setDatos({ ...catalogo, ventas })
+      else setDatos((d) => ({ ...catalogo, ventas: unir(d.ventas, ventas) }))
       setError('')
     } catch (e) {
       setError((e as Error).message)
@@ -21,23 +61,59 @@ export function useDatos() {
     }
   }, [])
 
+  // Después de guardar algo: catálogo y ventas de las últimas 48 h (los demás cambios llegan en tiempo real).
+  const recargar = useCallback(async () => {
+    try {
+      const reciente = new Date(Date.now() - 2 * 86400000).toISOString()
+      const desde = desdeRef.current && desdeRef.current > reciente ? desdeRef.current : reciente
+      const [catalogo, ventas] = await Promise.all([cargarCatalogo(), cargarVentas(desde)])
+      setDatos((d) => ({ ...catalogo, ventas: unir(d.ventas, ventas) }))
+      setError('')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [])
+
+  // Descarga ventas anteriores cuando se consultan (fecha 'YYYY-MM-DD'; vacío = todo).
+  const cargarDesde = useCallback(async (fecha: string) => {
+    const actual = desdeRef.current
+    if (!actual || (fecha && fecha < '2000')) return
+    const nuevo = fecha ? inicioDia(fecha) : null
+    if (nuevo && nuevo >= actual) return
+    desdeRef.current = nuevo
+    try {
+      const ventas = await cargarVentas(nuevo ?? undefined, actual)
+      setDatos((d) => ({ ...d, ventas: unir(d.ventas, ventas) }))
+    } catch (e) {
+      desdeRef.current = actual
+      setError((e as Error).message)
+    }
+  }, [])
+
   useEffect(() => {
-    recargar()
-    let t: ReturnType<typeof setTimeout>
+    recargarTodo()
+    let conectado = false
+    let oculto = 0
     const canal = supabase
       .channel('inventario')
-      .on('postgres_changes', { event: '*', schema: 'public' }, () => {
-        clearTimeout(t)
-        t = setTimeout(recargar, 300)
+      .on('postgres_changes', { event: '*', schema: 'public' }, (c) => aplicar(c as unknown as Cambio))
+      .subscribe((estado) => {
+        // Al reconectar se pudieron perder cambios.
+        if (estado === 'SUBSCRIBED' && conectado) recargarTodo()
+        if (estado === 'SUBSCRIBED') conectado = true
       })
-      .subscribe()
+    const visible = () => {
+      if (document.hidden) oculto = Date.now()
+      else if (oculto && Date.now() - oculto > 60000) recargarTodo()
+    }
+    document.addEventListener('visibilitychange', visible)
     return () => {
-      clearTimeout(t)
+      document.removeEventListener('visibilitychange', visible)
       supabase.removeChannel(canal)
     }
-  }, [recargar])
+  }, [recargarTodo, aplicar])
 
-  return { datos, cargando, error, recargar }
+  return { datos, cargando, error, recargar, cargarDesde }
 }
 
 const esObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object'

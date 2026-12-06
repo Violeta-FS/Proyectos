@@ -1,12 +1,13 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { PropsDatos, Venta } from '../types'
 import { money, fechaHora, fechaLocal, hoy } from '../utils'
 import * as db from '../db'
 
 
-export default function Ventas({ datos, recargar }: PropsDatos) {
+export default function Ventas({ datos, recargar, cargarDesde }: PropsDatos & { cargarDesde: (fecha: string) => Promise<void> }) {
   const [desde, setDesde] = useState(hoy())
   const [hasta, setHasta] = useState(hoy())
+  useEffect(() => { cargarDesde(desde) }, [desde, cargarDesde])
   const [abierta, setAbierta] = useState<string | null>(null)
 
   const lista = datos.ventas

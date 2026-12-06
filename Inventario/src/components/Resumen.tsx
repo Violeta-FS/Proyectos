@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Datos } from '../types'
 import { money, fechaLocal, hoy, seccion, round2, SECCIONES, type Seccion } from '../utils'
 
 const inicioMes = () => hoy().slice(0, 8) + '01'
 
-export default function Resumen({ datos }: { datos: Datos }) {
+export default function Resumen({ datos, cargarDesde }: { datos: Datos; cargarDesde: (fecha: string) => Promise<void> }) {
   const [desde, setDesde] = useState(inicioMes())
   const [hasta, setHasta] = useState(hoy())
+  useEffect(() => { cargarDesde(desde) }, [desde, cargarDesde])
   const enRango = (iso: string) => { const f = fechaLocal(iso); return (!desde || f >= desde) && (!hasta || f <= hasta) }
 
   const [sec, setSec] = useState<Seccion | ''>('')
