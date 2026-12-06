@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Datos } from '../types'
-import { money, fechaLocal, hoy, seccion, SECCIONES, type Seccion } from '../utils'
+import { money, fechaLocal, hoy, seccion, round2, SECCIONES, type Seccion } from '../utils'
 
 const inicioMes = () => hoy().slice(0, 8) + '01'
 
@@ -22,9 +22,9 @@ export default function Resumen({ datos }: { datos: Datos }) {
   const entradasTodas = datos.entradas.filter((e) => !sec || (codigoDe.has(e.productoId) && enSec(codigoDe.get(e.productoId)!)))
   const entradas = entradasTodas.filter((e) => enRango(e.fecha))
 
-  const ingresos = items.reduce((s, i) => s + i.precioUnit * i.cantidad - i.descuento, 0)
-  const costoVendido = items.reduce((s, i) => s + i.costoUnit * i.cantidad, 0)
-  const ganancia = ingresos - costoVendido
+  const ingresos = round2(items.reduce((s, i) => s + i.precioUnit * i.cantidad - i.descuento, 0))
+  const costoVendido = round2(items.reduce((s, i) => s + i.costoUnit * i.cantidad, 0))
+  const ganancia = round2(ingresos - costoVendido)
   const descuentos = items.reduce((s, i) => s + i.descuento, 0)
   const inversionPeriodo = entradas.reduce((s, e) => s + e.cantidad * e.costoUnit, 0)
   const inversionTotal = entradasTodas.reduce((s, e) => s + e.cantidad * e.costoUnit, 0)
