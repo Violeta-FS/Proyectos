@@ -20,6 +20,11 @@ export const fechaHora = (iso: string) =>
 
 export const round2 = (n: number) => Math.round(n * 100) / 100
 
+// Comisión del banco por pago con tarjeta, sobre lo cobrado por cada producto.
+export const COMISION_TARJETA = 0.04
+export const comisionDe = (precioUnit: number, cantidad: number, descuento: number, metodo: string) =>
+  metodo === 'Tarjeta' ? round2((precioUnit * cantidad - descuento) * COMISION_TARJETA) : 0
+
 export function promoVigente(p: Promocion, fecha = hoy()) {
   return p.activa && (!p.inicio || p.inicio <= fecha) && (!p.fin || p.fin >= fecha)
 }

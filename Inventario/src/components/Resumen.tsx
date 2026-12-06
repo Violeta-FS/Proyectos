@@ -25,7 +25,8 @@ export default function Resumen({ datos, cargarDesde }: { datos: Datos; cargarDe
 
   const ingresos = round2(items.reduce((s, i) => s + i.precioUnit * i.cantidad - i.descuento, 0))
   const costoVendido = round2(items.reduce((s, i) => s + i.costoUnit * i.cantidad, 0))
-  const ganancia = round2(ingresos - costoVendido)
+  const comisiones = round2(items.reduce((s, i) => s + (i.comision ?? 0), 0))
+  const ganancia = round2(ingresos - costoVendido - comisiones)
   const descuentos = items.reduce((s, i) => s + i.descuento, 0)
   const inversionPeriodo = entradas.reduce((s, e) => s + e.cantidad * e.costoUnit, 0)
   const inversionTotal = entradasTodas.reduce((s, e) => s + e.cantidad * e.costoUnit, 0)
@@ -35,12 +36,12 @@ export default function Resumen({ datos, cargarDesde }: { datos: Datos; cargarDe
   const roi = costoVendido ? (ganancia / costoVendido) * 100 : 0
 
   const porSeccion = SECCIONES.map((nombre) => {
-    const r = { nombre, ventas: 0, ingresos: 0, costo: 0, inversion: 0, inventario: 0 }
+    const r = { nombre, ventas: 0, ingresos: 0, costo: 0, comision: 0, inversion: 0, inventario: 0 }
     for (const v of datos.ventas)
       if (!v.cancelada && enRango(v.fecha)) {
         const its = v.items.filter((i) => seccion(i.codigo) === nombre)
         if (its.length) r.ventas++
-        for (const i of its) { r.ingresos += i.precioUnit * i.cantidad - i.descuento; r.costo += i.costoUnit * i.cantidad }
+        for (const i of its) { r.ingresos += i.precioUnit * i.cantidad - i.descuento; r.costo += i.costoUnit * i.cantidad; r.comision += i.comision ?? 0 }
       }
     for (const e of datos.entradas)
       if (enRango(e.fecha) && codigoDe.has(e.productoId) && seccion(codigoDe.get(e.productoId)!) === nombre) r.inversion += e.cantidad * e.costoUnit
@@ -48,23 +49,24 @@ export default function Resumen({ datos, cargarDesde }: { datos: Datos; cargarDe
     return r
   })
 
-  const porProducto = new Map<string, { codigo: string; nombre: string; cantidad: number; ingresos: number; costo: number; descuento: number }>()
+  const porProducto = new Map<string, { codigo: string; nombre: string; cantidad: number; ingresos: number; costo: number; comision: number; descuento: number }>()
   for (const v of ventas)
     for (const i of v.items) {
-      const r = porProducto.get(i.productoId) ?? { codigo: i.codigo, nombre: i.nombre, cantidad: 0, ingresos: 0, costo: 0, descuento: 0 }
+      const r = porProducto.get(i.productoId) ?? { codigo: i.codigo, nombre: i.nombre, cantidad: 0, ingresos: 0, costo: 0, comision: 0, descuento: 0 }
       r.cantidad += i.cantidad
       r.ingresos += i.precioUnit * i.cantidad - i.descuento
       r.costo += i.costoUnit * i.cantidad
+      r.comision += i.comision ?? 0
       r.descuento += i.descuento
       porProducto.set(i.productoId, r)
     }
-  const top = [...porProducto.values()].sort((a, b) => b.ingresos - b.costo - (a.ingresos - a.costo))
+  const top = [...porProducto.values()].sort((a, b) => b.ingresos - b.costo - b.comision - (a.ingresos - a.costo - a.comision))
 
   const porDia = new Map<string, { ingresos: number; ganancia: number }>()
   for (const v of ventas) {
     const f = fechaLocal(v.fecha)
     const r = porDia.get(f) ?? { ingresos: 0, ganancia: 0 }
-    for (const i of v.items) { r.ingresos += i.precioUnit * i.cantidad - i.descuento; r.ganancia += (i.precioUnit - i.costoUnit) * i.cantidad - i.descuento }
+    for (const i of v.items) { r.ingresos += i.precioUnit * i.cantidad - i.descuento; r.ganancia += (i.precioUnit - i.costoUnit) * i.cantidad - i.descuento - (i.comision ?? 0) }
     porDia.set(f, r)
   }
   const dias = [...porDia.entries()].sort((a, b) => a[0].localeCompare(b[0]))
@@ -94,7 +96,7 @@ export default function Resumen({ datos, cargarDesde }: { datos: Datos; cargarDe
                 <tr key={r.nombre} className={sec === r.nombre ? 'selected' : ''}>
                   <td><strong>{r.nombre}</strong></td><td className="num">{r.ventas}</td>
                   <td className="num">{money(r.ingresos)}</td><td className="num">{money(r.costo)}</td>
-                  <td className={'num ' + (r.ingresos - r.costo < 0 ? 'neg' : 'pos')}>{money(r.ingresos - r.costo)}</td>
+                  <td className={'num ' + (r.ingresos - r.costo - r.comision < 0 ? 'neg' : 'pos')}>{money(r.ingresos - r.costo - r.comision)}</td>
                   <td className="num">{money(r.inversion)}</td><td className="num">{money(r.inventario)}</td>
                 </tr>
               ))}
@@ -108,6 +110,7 @@ export default function Resumen({ datos, cargarDesde }: { datos: Datos; cargarDe
         <Kpi titulo="Costo de lo vendido" valor={money(costoVendido)} />
         <Kpi titulo="Ganancia del periodo" valor={money(ganancia)} sub={`Margen ${margen.toFixed(1)}% · Rendimiento ${roi.toFixed(1)}%`} tono={ganancia < 0 ? 'neg' : 'pos'} />
         <Kpi titulo="Descuentos por promociones" valor={money(descuentos)} />
+        <Kpi titulo="Comisiones de tarjeta" valor={money(comisiones)} sub="4% de lo cobrado con tarjeta" />
         <Kpi titulo="Inversión en el periodo" valor={money(inversionPeriodo)} sub="Compras de mercancía" />
         <Kpi titulo="Inversión total histórica" valor={money(inversionTotal)} />
         <Kpi titulo="Inventario actual (a costo)" valor={money(valorCosto)} sub="Dinero invertido en stock" />
@@ -126,7 +129,7 @@ export default function Resumen({ datos, cargarDesde }: { datos: Datos; cargarDe
                     <td className="mono">{r.codigo}</td><td>{r.nombre}</td><td className="num">{r.cantidad}</td>
                     <td className="num">{money(r.ingresos)}</td><td className="num">{money(r.costo)}</td>
                     <td className="num">{r.descuento ? money(r.descuento) : ''}</td>
-                    <td className={'num ' + (r.ingresos - r.costo < 0 ? 'neg' : 'pos')}>{money(r.ingresos - r.costo)}</td>
+                    <td className={'num ' + (r.ingresos - r.costo - r.comision < 0 ? 'neg' : 'pos')}>{money(r.ingresos - r.costo - r.comision)}</td>
                   </tr>
                 ))}
                 {!top.length && <tr><td colSpan={7} className="empty">Sin ventas en el periodo</td></tr>}

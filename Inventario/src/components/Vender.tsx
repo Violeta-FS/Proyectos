@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ItemVenta, PropsDatos } from '../types'
-import { money, mejorPromo, round2 } from '../utils'
+import { comisionDe, money, mejorPromo, round2 } from '../utils'
 import * as db from '../db'
 
 
@@ -22,15 +22,18 @@ export default function Vender({ datos, recargar }: PropsDatos) {
         return [{
           productoId, codigo: p.codigo, nombre: p.nombre, cantidad, precioUnit: p.precio, costoUnit: p.costo,
           descuento: best?.descuento ?? 0, promo: best ? best.promo.nombre || best.promo.tipo : '',
+          comision: comisionDe(p.precio, cantidad, best?.descuento ?? 0, metodo),
         }]
       }),
-    [carrito, datos.productos, datos.promociones],
+    [carrito, datos.productos, datos.promociones, metodo],
   )
 
   const subtotal = round2(items.reduce((s, i) => s + i.precioUnit * i.cantidad, 0))
   const descuento = round2(items.reduce((s, i) => s + i.descuento, 0))
   const total = round2(subtotal - descuento)
   const costoTotal = round2(items.reduce((s, i) => s + i.costoUnit * i.cantidad, 0))
+  const comision = round2(items.reduce((s, i) => s + (i.comision ?? 0), 0))
+  const ganancia = round2(total - costoTotal - comision)
 
   const agregar = (e: React.FormEvent) => {
     e.preventDefault()
@@ -115,7 +118,8 @@ export default function Vender({ datos, recargar }: PropsDatos) {
           <dt>Descuentos (promociones)</dt><dd className="neg">-{money(descuento)}</dd>
           <dt className="big">Total</dt><dd className="big">{money(total)}</dd>
           <dt>Costo de la mercancía</dt><dd>{money(costoTotal)}</dd>
-          <dt>Ganancia de esta venta</dt><dd className={total - costoTotal < 0 ? 'neg' : 'pos'}>{money(total - costoTotal)}</dd>
+          {comision > 0 && <><dt>Comisión tarjeta (4%)</dt><dd className="neg">-{money(comision)}</dd></>}
+          <dt>Ganancia de esta venta</dt><dd className={ganancia < 0 ? 'neg' : 'pos'}>{money(ganancia)}</dd>
         </dl>
         <div className="fields">
           <label>Método de pago

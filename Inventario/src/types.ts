@@ -42,6 +42,7 @@ export interface ItemVenta {
   costoUnit: number
   descuento: number
   promo: string
+  comision?: number
 }
 
 export interface Venta {

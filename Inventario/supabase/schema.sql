@@ -102,6 +102,8 @@ declare
   v_subtotal numeric := 0;
   v_descuento numeric := 0;
   v_costo_total numeric := 0;
+  v_comision numeric := 0;
+  v_com numeric;
   v_faltan text[] := '{}';
   v_id uuid;
 begin
@@ -116,7 +118,11 @@ begin
       end if;
       raise exception 'Producto % no encontrado', v_item->>'nombre';
     end if;
-    v_item := v_item || jsonb_build_object('costoUnit', v_costo);
+    -- Tarjeta: 4% de comisión sobre lo cobrado por el producto.
+    v_com := case when p_metodo = 'Tarjeta' then round(((v_item->>'precioUnit')::numeric * (v_item->>'cantidad')::integer
+             - (v_item->>'descuento')::numeric) * 0.04, 2) else 0 end;
+    v_item := v_item || jsonb_build_object('costoUnit', v_costo, 'comision', v_com);
+    v_comision := v_comision + v_com;
     v_items := v_items || jsonb_build_array(v_item);
     v_subtotal := v_subtotal + (v_item->>'precioUnit')::numeric * (v_item->>'cantidad')::integer;
     v_descuento := v_descuento + (v_item->>'descuento')::numeric;
@@ -127,7 +133,7 @@ begin
   end if;
   insert into ventas (items, subtotal, descuento, total, costo_total, ganancia, metodo_pago)
   values (v_items, v_subtotal, v_descuento, v_subtotal - v_descuento, v_costo_total,
-          v_subtotal - v_descuento - v_costo_total, p_metodo)
+          v_subtotal - v_descuento - v_costo_total - v_comision, p_metodo)
   returning id into v_id;
   return v_id;
 end $$;
